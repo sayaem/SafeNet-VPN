@@ -6,8 +6,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -32,11 +34,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +49,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -53,6 +57,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -60,6 +65,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -85,6 +91,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -92,11 +99,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.Formatters
 import com.example.domain.model.AdBlockerLevel
+import com.example.domain.model.PublicIpInfo
+import com.example.domain.model.ThemeMode
+import com.example.domain.model.TrafficStats
 import com.example.domain.model.VpnConnectionState
+import com.example.domain.model.VpnServer
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientStatusBadge
+import com.example.ui.components.InlineBadgeChip
 import com.example.ui.components.SafeNetBackground
 import com.example.ui.theme.LocalSafeNetColors
+import com.example.ui.theme.SafeNetVpnTheme
 
 @Composable
 fun HomeScreen(
@@ -109,7 +122,6 @@ fun HomeScreen(
     val context = LocalContext.current
     val activity = context as? Activity
     val haptic = LocalHapticFeedback.current
-    val ext = LocalSafeNetColors.current
 
     fun hasVpnConsent(): Boolean = VpnService.prepare(context) == null
 
@@ -157,6 +169,13 @@ fun HomeScreen(
                     }
                 }
                 HomeEffect.OpenServerList -> onOpenServers()
+                HomeEffect.OpenWirelessSettings -> {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }
                 is HomeEffect.ShowDisconnectAd -> {
                     activity?.let { viewModel.showDisconnectInterstitial(it) }
                 }
@@ -164,12 +183,45 @@ fun HomeScreen(
         }
     }
 
-    // Privacy Notice, Permission Rationale & Error Dialogs
+    HomeScreenContent(
+        state = state,
+        onOpenServers = onOpenServers,
+        onOpenConnectedDetails = onOpenConnectedDetails,
+        onOpenPremium = onOpenPremium,
+        onConnectClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            viewModel.onEvent(
+                HomeEvent.ConnectButtonTapped,
+                hasVpnConsent = hasVpnConsent(),
+                shouldAskNotifPermission = needsNotificationPermission()
+            )
+        },
+        onEvent = { event ->
+            viewModel.onEvent(
+                event,
+                hasVpnConsent = hasVpnConsent(),
+                shouldAskNotifPermission = needsNotificationPermission()
+            )
+        }
+    )
+}
+
+@Composable
+fun HomeScreenContent(
+    state: HomeUiState,
+    onOpenServers: () -> Unit,
+    onOpenConnectedDetails: () -> Unit,
+    onOpenPremium: () -> Unit,
+    onConnectClick: () -> Unit,
+    onEvent: (HomeEvent) -> Unit
+) {
+    val ext = LocalSafeNetColors.current
+
     when (val dlg = state.dialogState) {
         HomeDialogState.None -> Unit
         HomeDialogState.PrivacyNotice -> {
             AlertDialog(
-                onDismissRequest = { viewModel.onEvent(HomeEvent.DismissDialog) },
+                onDismissRequest = { onEvent(HomeEvent.DismissDialog) },
                 icon = {
                     Icon(
                         imageVector = Icons.Filled.WarningAmber,
@@ -182,20 +234,48 @@ fun HomeScreen(
                 text = { Text(stringResource(R.string.privacy_notice_body)) },
                 confirmButton = {
                     Button(
-                        onClick = {
-                            viewModel.onEvent(
-                                HomeEvent.AcceptPrivacyNotice,
-                                hasVpnConsent = hasVpnConsent(),
-                                shouldAskNotifPermission = needsNotificationPermission()
-                            )
-                        },
+                        onClick = { onEvent(HomeEvent.AcceptPrivacyNotice) },
                         modifier = Modifier.testTag("privacy_accept_button")
                     ) {
                         Text("I Understand & Continue")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { viewModel.onEvent(HomeEvent.DismissDialog) }) {
+                    TextButton(onClick = { onEvent(HomeEvent.DismissDialog) }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+        is HomeDialogState.PrivateDnsDetected -> {
+            AlertDialog(
+                onDismissRequest = { onEvent(HomeEvent.DismissDialog) },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.Dns,
+                        contentDescription = null,
+                        tint = ext.warning,
+                        modifier = Modifier.size(32.dp)
+                    )
+                },
+                title = { Text("Strict Private DNS Detected") },
+                text = {
+                    val hostText = dlg.serverName?.let { " ($it)" }.orEmpty()
+                    Text(
+                        "Android Private DNS$hostText is set to strict hostname mode. " +
+                            "Please set Private DNS to Off or Automatic while using SafeNet VPN so tunnel DNS routing works properly."
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { onEvent(HomeEvent.OpenPrivateDnsSettings) },
+                        modifier = Modifier.testTag("private_dns_settings_button")
+                    ) {
+                        Text("Open DNS Settings")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { onEvent(HomeEvent.DismissDialog) }) {
                         Text("Cancel")
                     }
                 }
@@ -203,7 +283,7 @@ fun HomeScreen(
         }
         HomeDialogState.VpnPermissionRationale -> {
             AlertDialog(
-                onDismissRequest = { viewModel.onEvent(HomeEvent.DismissDialog) },
+                onDismissRequest = { onEvent(HomeEvent.DismissDialog) },
                 icon = { Icon(Icons.Filled.Security, contentDescription = null, tint = ext.cyanGlow) },
                 title = { Text("Enable VPN Tunnel") },
                 text = {
@@ -211,14 +291,14 @@ fun HomeScreen(
                 },
                 confirmButton = {
                     Button(
-                        onClick = { viewModel.onEvent(HomeEvent.ProceedVpnPermission) },
+                        onClick = { onEvent(HomeEvent.ProceedVpnPermission) },
                         modifier = Modifier.testTag("vpn_permission_proceed_button")
                     ) {
                         Text("Allow VPN")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { viewModel.onEvent(HomeEvent.DismissDialog) }) {
+                    TextButton(onClick = { onEvent(HomeEvent.DismissDialog) }) {
                         Text("Not Now")
                     }
                 }
@@ -226,36 +306,31 @@ fun HomeScreen(
         }
         HomeDialogState.NotificationPermissionRationale -> {
             AlertDialog(
-                onDismissRequest = { viewModel.onEvent(HomeEvent.DismissDialog) },
+                onDismissRequest = { onEvent(HomeEvent.DismissDialog) },
                 title = { Text("Notification Permission") },
                 text = { Text("Allow notifications so SafeNet VPN can display live connection speed and a quick Disconnect button.") },
                 confirmButton = {
-                    Button(onClick = {
-                        viewModel.onEvent(HomeEvent.DismissDialog)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    }) { Text("Allow") }
+                    Button(onClick = { onEvent(HomeEvent.DismissDialog) }) { Text("Allow") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { viewModel.onEvent(HomeEvent.DismissDialog) }) { Text("Skip") }
+                    TextButton(onClick = { onEvent(HomeEvent.DismissDialog) }) { Text("Skip") }
                 }
             )
         }
         is HomeDialogState.ConnectionError -> {
             AlertDialog(
-                onDismissRequest = { viewModel.onEvent(HomeEvent.DismissDialog) },
+                onDismissRequest = { onEvent(HomeEvent.DismissDialog) },
                 icon = { Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = ext.softError) },
                 title = { Text(dlg.title) },
                 text = { Text(dlg.message) },
                 confirmButton = {
-                    Button(onClick = { viewModel.onEvent(HomeEvent.RetryConnect) }) {
+                    Button(onClick = { onEvent(HomeEvent.RetryConnect) }) {
                         Text("Retry")
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = {
-                        viewModel.onEvent(HomeEvent.DismissDialog)
+                        onEvent(HomeEvent.DismissDialog)
                         onOpenServers()
                     }) {
                         Text("Choose Server")
@@ -266,7 +341,6 @@ fun HomeScreen(
     }
 
     SafeNetBackground {
-        // Stylized world map dot matrix background
         WorldMapDotsBackground(
             isConnected = state.connectionState is VpnConnectionState.Connected,
             modifier = Modifier.fillMaxSize()
@@ -276,12 +350,13 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(top = 12.dp, bottom = 116.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top bar
+            // Top Header Row: Title gets weight(1f), Pro/Fast pill gets wrapContentWidth
             Row(
                 modifier = Modifier
                     .widthIn(max = 600.dp)
@@ -291,7 +366,8 @@ fun HomeScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Box(
                         modifier = Modifier
@@ -303,20 +379,24 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.Filled.Shield,
                             contentDescription = "SafeNet logo",
-                            tint = Color.White,
+                            tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "SafeNet VPN",
                             style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = if (state.preferences.isFastPassActive) "Fast Pass Active" else state.preferences.vpnProtocol.displayName,
                             style = MaterialTheme.typography.labelSmall,
-                            color = ext.cyanGlow
+                            color = ext.cyanGlow,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -324,10 +404,12 @@ fun HomeScreen(
                 GlassCard(
                     cornerRadius = 18.dp,
                     onClick = onOpenPremium,
-                    modifier = Modifier.testTag("home_premium_chip")
+                    modifier = Modifier
+                        .wrapContentWidth()
+                        .testTag("home_premium_chip")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -340,7 +422,10 @@ fun HomeScreen(
                         Text(
                             text = if (state.preferences.isFastPassActive) "FAST" else "PRO",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
                         )
                     }
                 }
@@ -348,13 +433,14 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Public IP & status pill
-            val (statusLabel, statusColor) = when (state.connectionState) {
-                is VpnConnectionState.Disconnected -> "Not Protected" to ext.softError
-                is VpnConnectionState.Connecting -> "Connecting Tunnel..." to ext.warning
-                is VpnConnectionState.Reconnecting -> "Reconnecting..." to ext.warning
-                is VpnConnectionState.Connected -> "Encrypted & Protected" to ext.connected
-                is VpnConnectionState.Error -> "Connection Interrupted" to ext.softError
+            val (statusLabel, statusColor) = when {
+                state.trafficStats.isZeroDataStalled && state.connectionState is VpnConnectionState.Connected ->
+                    "No Data Passing" to ext.warning
+                state.connectionState is VpnConnectionState.Disconnected -> "Not Protected" to ext.softError
+                state.connectionState is VpnConnectionState.Connecting -> "Connecting Tunnel..." to ext.warning
+                state.connectionState is VpnConnectionState.Reconnecting -> "Reconnecting..." to ext.warning
+                state.connectionState is VpnConnectionState.Connected -> "Encrypted & Protected" to ext.connected
+                else -> "Connection Interrupted" to ext.softError
             }
 
             GradientStatusBadge(
@@ -377,10 +463,12 @@ fun HomeScreen(
                 Text(
                     text = "IP: ${state.publicIpInfo.ip} · ${state.publicIpInfo.country}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 IconButton(
-                    onClick = { viewModel.onEvent(HomeEvent.RefreshPublicIp) },
+                    onClick = { onEvent(HomeEvent.RefreshPublicIp) },
                     modifier = Modifier.size(28.dp)
                 ) {
                     Icon(
@@ -394,23 +482,13 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Giant Circular Connect Button with animated rings
             GiantConnectOrb(
                 connectionState = state.connectionState,
-                elapsedSeconds = state.elapsedSeconds,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.onEvent(
-                        HomeEvent.ConnectButtonTapped,
-                        hasVpnConsent = hasVpnConsent(),
-                        shouldAskNotifPermission = needsNotificationPermission()
-                    )
-                }
+                onClick = onConnectClick
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Connection Timer + Tap Details action when connected
             if (state.connectionState is VpnConnectionState.Connected) {
                 Text(
                     text = Formatters.formatDuration(state.elapsedSeconds),
@@ -425,8 +503,8 @@ fun HomeScreen(
                 }
             } else {
                 Text(
-                    text = when (state.connectionState) {
-                        is VpnConnectionState.Connecting -> "Negotiating OpenVPN handshake..."
+                    text = when (val cs = state.connectionState) {
+                        is VpnConnectionState.Connecting -> cs.statusDetail
                         is VpnConnectionState.Reconnecting -> "Restoring encrypted route..."
                         is VpnConnectionState.Error -> "Tap to retry connection"
                         else -> "Tap orb to secure your connection"
@@ -436,7 +514,42 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            // Slow server auto-switch prompt (visible after 15s < 1 Mbps) or Zero-data warning
+            AnimatedVisibility(
+                visible = state.connectionState is VpnConnectionState.Connected &&
+                    (state.trafficStats.isSlowSpeedWarning || state.trafficStats.isZeroDataStalled)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { onEvent(HomeEvent.SwitchSlowServer) },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.testTag("home_slow_switch_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SwapHoriz,
+                            contentDescription = null,
+                            tint = ext.warning,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                            text = if (state.trafficStats.isZeroDataStalled) {
+                                "No data received · Try another"
+                            } else {
+                                "Slow server? Try another"
+                            },
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Selected Server Card
             val selected = state.selectedServer
@@ -458,51 +571,69 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.weight(1f)
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(ext.violetGlow.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(ext.violetGlow.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
+                        Text(
+                            text = selected?.flagEmoji ?: "🌐",
+                            style = MaterialTheme.typography.headlineMedium
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = selected?.flagEmoji ?: "🌐",
-                                style = MaterialTheme.typography.headlineMedium
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = selected?.countryLong ?: if (state.isFetchingServers) "Loading VPN Gate relays..." else "Auto (Best Server)",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
-                            Text(
-                                text = if (selected != null) "${selected.ip} · ${selected.pingMs} ms" else "Tap to choose location",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (selected != null) {
+                                InlineBadgeChip(
+                                    text = selected.protocol,
+                                    textColor = ext.cyanGlow,
+                                    backgroundColor = ext.cyanGlow.copy(alpha = 0.16f)
+                                )
+                            }
+                            if (state.trafficStats.isZeroDataStalled || selected?.hasNoDataFlag == true) {
+                                InlineBadgeChip(
+                                    text = "No data",
+                                    textColor = ext.softError,
+                                    backgroundColor = ext.softError.copy(alpha = 0.18f)
+                                )
+                            }
                         }
+                        Text(
+                            text = if (selected != null) "${selected.ip} · ${selected.pingMs} ms" else "Tap to choose location",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
                     Row(
+                        modifier = Modifier.wrapContentWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = if (state.connectionState is VpnConnectionState.Connected) "Details" else "Change",
                             style = MaterialTheme.typography.labelMedium,
-                            color = ext.cyanGlow
+                            color = ext.cyanGlow,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -542,16 +673,19 @@ fun HomeScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "DOWNLOAD",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
                             )
                             Text(
                                 text = Formatters.formatSpeedBps(state.trafficStats.downloadSpeedBps),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -577,16 +711,19 @@ fun HomeScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "UPLOAD",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
                             )
                             Text(
                                 text = Formatters.formatSpeedBps(state.trafficStats.uploadSpeedBps),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -613,7 +750,7 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.GppGood, contentDescription = null, tint = ext.cyanGlow)
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text("AdGuard DNS Blocker", style = MaterialTheme.typography.titleMedium)
                                 Text(
                                     text = state.preferences.adBlockerLevel.title,
@@ -624,7 +761,7 @@ fun HomeScreen(
                         }
                         Switch(
                             checked = state.preferences.adBlockerLevel != AdBlockerLevel.OFF,
-                            onCheckedChange = { viewModel.onEvent(HomeEvent.ToggleAdBlocker(it)) },
+                            onCheckedChange = { onEvent(HomeEvent.ToggleAdBlocker(it)) },
                             modifier = Modifier.testTag("home_adblocker_switch"),
                             colors = SwitchDefaults.colors(checkedTrackColor = ext.cyanGlow)
                         )
@@ -643,7 +780,7 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.Lock, contentDescription = null, tint = ext.violetGlow)
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text("Kill Switch", style = MaterialTheme.typography.titleMedium)
                                 Text(
                                     text = "Block unencrypted bypass traffic",
@@ -654,7 +791,7 @@ fun HomeScreen(
                         }
                         Switch(
                             checked = state.preferences.killSwitchEnabled,
-                            onCheckedChange = { viewModel.onEvent(HomeEvent.ToggleKillSwitch(it)) },
+                            onCheckedChange = { onEvent(HomeEvent.ToggleKillSwitch(it)) },
                             modifier = Modifier.testTag("home_killswitch_switch"),
                             colors = SwitchDefaults.colors(checkedTrackColor = ext.violetGlow)
                         )
@@ -668,7 +805,6 @@ fun HomeScreen(
 @Composable
 private fun GiantConnectOrb(
     connectionState: VpnConnectionState,
-    elapsedSeconds: Long,
     onClick: () -> Unit
 ) {
     val ext = LocalSafeNetColors.current
@@ -741,7 +877,6 @@ private fun GiantConnectOrb(
             val cy = size.height / 2f
             val maxR = size.minDimension / 2f
 
-            // Outer ambient glow
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(primaryColor.copy(alpha = 0.28f), Color.Transparent),
@@ -750,7 +885,6 @@ private fun GiantConnectOrb(
                 )
             )
 
-            // Animated ripple ring
             drawCircle(
                 color = primaryColor.copy(alpha = rippleAlpha),
                 radius = maxR * rippleRadius,
@@ -758,7 +892,6 @@ private fun GiantConnectOrb(
                 style = Stroke(width = 3.5f)
             )
 
-            // Rotating sweep ring when connecting or connected
             if (isConnecting || isConnected) {
                 rotate(spinAngle, pivot = Offset(cx, cy)) {
                     drawArc(
@@ -778,14 +911,10 @@ private fun GiantConnectOrb(
             modifier = Modifier
                 .size(144.dp)
                 .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(primaryColor, secondaryColor)
-                    )
-                )
+                .background(Brush.linearGradient(listOf(primaryColor, secondaryColor)))
                 .clickable(
                     interactionSource = interactionSource,
-                    indication = androidx.compose.material3.ripple(color = Color.White),
+                    indication = androidx.compose.material3.ripple(color = MaterialTheme.colorScheme.onPrimary),
                     onClick = onClick
                 )
                 .testTag("home_connect_button"),
@@ -795,7 +924,7 @@ private fun GiantConnectOrb(
                 Icon(
                     imageVector = Icons.Filled.PowerSettingsNew,
                     contentDescription = if (isConnected) "Disconnect VPN" else "Connect VPN",
-                    tint = Color.White,
+                    tint = Color(0xFFFFFFFF),
                     modifier = Modifier.size(44.dp)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -806,7 +935,9 @@ private fun GiantConnectOrb(
                         else -> "CONNECT"
                     },
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White
+                    color = Color(0xFFFFFFFF),
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -827,22 +958,14 @@ private fun WorldMapDotsBackground(
         label = "dot_pulse"
     )
 
-    // Stylized simplified continent coordinates (normalized 0f..1f x, 0f..0.42f y)
     val continentDots = remember {
         listOf(
-            // North America
             0.14f to 0.14f, 0.18f to 0.15f, 0.22f to 0.14f, 0.26f to 0.16f, 0.20f to 0.19f, 0.24f to 0.21f,
-            // South America
             0.29f to 0.28f, 0.32f to 0.31f, 0.30f to 0.35f,
-            // Europe
             0.46f to 0.13f, 0.50f to 0.12f, 0.53f to 0.15f, 0.48f to 0.16f, 0.52f to 0.18f,
-            // Africa
             0.49f to 0.24f, 0.53f to 0.25f, 0.51f to 0.30f, 0.54f to 0.34f,
-            // Asia
             0.62f to 0.13f, 0.68f to 0.14f, 0.74f to 0.15f, 0.80f to 0.17f, 0.66f to 0.19f, 0.72f to 0.21f, 0.78f to 0.22f,
-            // Japan / East Asia
             0.85f to 0.18f, 0.84f to 0.21f,
-            // Oceania
             0.79f to 0.33f, 0.84f to 0.35f
         )
     }
@@ -855,23 +978,52 @@ private fun WorldMapDotsBackground(
             val isNode = idx in featuredNodes
             if (isNode) {
                 val color = if (isConnected) ext.connected else ext.cyanGlow
-                drawCircle(
-                    color = color.copy(alpha = 0.22f * glowPulse),
-                    radius = 18f,
-                    center = pos
-                )
-                drawCircle(
-                    color = color.copy(alpha = 0.75f * glowPulse),
-                    radius = 5.5f,
-                    center = pos
-                )
+                drawCircle(color = color.copy(alpha = 0.22f * glowPulse), radius = 18f, center = pos)
+                drawCircle(color = color.copy(alpha = 0.75f * glowPulse), radius = 5.5f, center = pos)
             } else {
-                drawCircle(
-                    color = ext.violetGlow.copy(alpha = baseAlpha),
-                    radius = 4f,
-                    center = pos
-                )
+                drawCircle(color = ext.violetGlow.copy(alpha = baseAlpha), radius = 4f, center = pos)
             }
         }
+    }
+}
+
+private fun previewHomeState() = HomeUiState(
+    connectionState = VpnConnectionState.Disconnected,
+    trafficStats = TrafficStats(downloadSpeedBps = 24_500_000L, uploadSpeedBps = 8_200_000L),
+    selectedServer = VpnServer(
+        ip = "219.100.37.119",
+        hostName = "vpn-jp-1",
+        score = 9200,
+        pingMs = 34,
+        speedBps = 236_000_000L,
+        countryLong = "Japan",
+        countryShort = "JP",
+        numVpnSessions = 14,
+        uptimeMs = 86_400_000L,
+        totalUsers = 500,
+        totalTrafficBytes = 1_000_000L,
+        logType = "2weeks",
+        operator = "Volunteer",
+        message = "",
+        ovpnConfigBase64 = "",
+        protocol = "UDP",
+        isFast = true
+    ),
+    publicIpInfo = PublicIpInfo(ip = "203.0.113.42", country = "Singapore")
+)
+
+@Preview(name = "Home Dark", showBackground = true, widthDp = 360)
+@Composable
+private fun HomeDarkPreview() {
+    SafeNetVpnTheme(themeMode = ThemeMode.DARK) {
+        HomeScreenContent(previewHomeState(), {}, {}, {}, {}, {})
+    }
+}
+
+@Preview(name = "Home Light", showBackground = true, widthDp = 360)
+@Composable
+private fun HomeLightPreview() {
+    SafeNetVpnTheme(themeMode = ThemeMode.LIGHT) {
+        HomeScreenContent(previewHomeState(), {}, {}, {}, {}, {})
     }
 }

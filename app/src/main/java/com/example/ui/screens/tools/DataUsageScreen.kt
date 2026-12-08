@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -32,6 +33,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,23 +58,42 @@ fun DataUsageScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
                     }
-                    Text("Data Usage", style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        text = "Data Usage",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 if (state.sessions.isNotEmpty()) {
                     IconButton(onClick = { viewModel.onEvent(DataUsageEvent.ClearHistory) }) {
-                        Icon(Icons.Filled.DeleteOutline, contentDescription = "Clear usage history")
+                        Icon(
+                            imageVector = Icons.Filled.DeleteOutline,
+                            contentDescription = "Clear usage history",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
                     }
                 }
             }
@@ -80,7 +101,9 @@ fun DataUsageScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             Column(
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -89,7 +112,20 @@ fun DataUsageScreen(
                             selected = state.range == range,
                             onClick = { viewModel.onEvent(DataUsageEvent.SelectRange(range)) },
                             shape = SegmentedButtonDefaults.itemShape(idx, UsageChartRange.entries.size),
-                            label = { Text(if (range == UsageChartRange.DAILY) "Daily (7d)" else "Weekly (4w)") }
+                            colors = SegmentedButtonDefaults.colors(
+                                activeContainerColor = ext.violetGlow,
+                                activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                                inactiveContainerColor = ext.glassSurface,
+                                inactiveContentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            label = {
+                                Text(
+                                    text = if (range == UsageChartRange.DAILY) "Daily (7d)" else "Weekly (4w)",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         )
                     }
                 }
@@ -104,7 +140,9 @@ fun DataUsageScreen(
                         Spacer(modifier = Modifier.height(14.dp))
                         UsageBarChart(
                             buckets = state.buckets,
-                            modifier = Modifier.fillMaxWidth().height(160.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(160.dp)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
@@ -115,14 +153,20 @@ fun DataUsageScreen(
                                 Text(
                                     text = b.label,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
                     }
                 }
 
-                Text("Session History", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "Session History",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
 
                 if (state.sessions.isEmpty()) {
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -137,34 +181,56 @@ fun DataUsageScreen(
                     state.sessions.forEach { session ->
                         GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(VpnServer.countryCodeToFlag(session.countryShort), style = MaterialTheme.typography.headlineMedium)
-                                    Column {
-                                        Text(session.serverCountry, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        text = VpnServer.countryCodeToFlag(session.countryShort),
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        modifier = Modifier.wrapContentWidth()
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            "${Formatters.formatDuration(session.durationSeconds)} · ${session.protocol}",
+                                            text = session.serverCountry,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${Formatters.formatDuration(session.durationSeconds)} · ${session.protocol}",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                                Column(horizontalAlignment = Alignment.End) {
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    modifier = Modifier.wrapContentWidth()
+                                ) {
                                     Text(
-                                        Formatters.formatBytes(session.downloadBytes + session.uploadBytes),
+                                        text = Formatters.formatBytes(session.downloadBytes + session.uploadBytes),
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = ext.cyanGlow
+                                        color = ext.cyanGlow,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                     Text(
-                                        "${session.blockedAdsCount} ads blocked",
+                                        text = "${session.blockedAdsCount} ads blocked",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = ext.connected
+                                        color = ext.connected,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }

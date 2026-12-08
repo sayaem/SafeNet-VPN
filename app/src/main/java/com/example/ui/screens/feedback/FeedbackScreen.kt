@@ -3,6 +3,7 @@ package com.example.ui.screens.feedback
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -23,10 +25,12 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -43,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
@@ -68,6 +73,7 @@ fun FeedbackScreen(
     SafeNetBackground {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { innerPadding ->
             Column(
@@ -77,51 +83,94 @@ fun FeedbackScreen(
                     .navigationBarsPadding()
                     .padding(bottom = innerPadding.calculateBottomPadding())
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
-                    modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
                     }
-                    Text("Feedback & Contact", style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        text = "Feedback & Contact",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                GlassCard(modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
+                GlassCard(
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxWidth()
+                ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text("Category", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Category",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            categories.take(2).forEach { cat ->
+                            categories.forEach { cat ->
+                                val selected = selectedCategory == cat
                                 FilterChip(
-                                    selected = selectedCategory == cat,
+                                    selected = selected,
                                     onClick = { selectedCategory = cat },
-                                    label = { Text(cat) }
+                                    label = {
+                                        Text(
+                                            text = cat,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Clip
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = ext.glassSurface,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        selectedContainerColor = ext.violetGlow,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selected,
+                                        borderColor = ext.glassBorder,
+                                        selectedBorderColor = ext.violetGlow
+                                    ),
+                                    modifier = Modifier.wrapContentWidth()
                                 )
                             }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            categories.drop(2).forEach { cat ->
-                                FilterChip(
-                                    selected = selectedCategory == cat,
-                                    onClick = { selectedCategory = cat },
-                                    label = { Text(cat) }
-                                )
-                            }
-                        }
+
+                        val fieldColors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            focusedLabelColor = ext.cyanGlow,
+                            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            focusedContainerColor = ext.glassSurface,
+                            unfocusedContainerColor = ext.glassSurface,
+                            focusedBorderColor = ext.cyanGlow,
+                            unfocusedBorderColor = ext.glassBorder
+                        )
 
                         OutlinedTextField(
                             value = subject,
@@ -129,7 +178,10 @@ fun FeedbackScreen(
                             label = { Text("Subject") },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth().testTag("feedback_subject_input")
+                            colors = fieldColors,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("feedback_subject_input")
                         )
 
                         OutlinedTextField(
@@ -138,7 +190,10 @@ fun FeedbackScreen(
                             label = { Text("Describe your feedback or issue") },
                             minLines = 5,
                             shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth().testTag("feedback_message_input")
+                            colors = fieldColors,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("feedback_message_input")
                         )
 
                         Button(
@@ -161,13 +216,19 @@ fun FeedbackScreen(
                                     scope.launch { snackbarHostState.showSnackbar("No email app found on this device.") }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("feedback_send_button"),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("feedback_send_button"),
                             shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = ext.violetGlow, contentColor = Color.White)
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ext.violetGlow,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
                             Spacer(modifier = Modifier.padding(horizontal = 4.dp))
-                            Text("Send via Email")
+                            Text("Send via Email", maxLines = 1, softWrap = false)
                         }
                     }
                 }

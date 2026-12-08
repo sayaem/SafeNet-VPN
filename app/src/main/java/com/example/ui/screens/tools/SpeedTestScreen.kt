@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,23 +72,42 @@ fun SpeedTestScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
                     }
-                    Text("Speed Test", style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        text = "Speed Test",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 if (state.history.isNotEmpty()) {
                     IconButton(onClick = { viewModel.onEvent(SpeedTestEvent.ClearHistory) }) {
-                        Icon(Icons.Filled.DeleteOutline, contentDescription = "Clear speed test history")
+                        Icon(
+                            imageVector = Icons.Filled.DeleteOutline,
+                            contentDescription = "Clear speed test history",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
                     }
                 }
             }
@@ -153,7 +174,9 @@ fun SpeedTestScreen(
             }
 
             Row(
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 MetricBox("PING", "${state.pingMs} ms", ext.warning, Modifier.weight(1f))
@@ -172,18 +195,31 @@ fun SpeedTestScreen(
                     .height(54.dp)
                     .testTag("speed_test_start_button"),
                 shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ext.violetGlow, contentColor = Color.White)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ext.violetGlow,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
             ) {
-                Text(if (state.isRunning) "Testing..." else "Run Speed Test")
+                Text(
+                    text = if (state.isRunning) "Testing..." else "Run Speed Test",
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
 
             Spacer(modifier = Modifier.height(20.dp))
 
             Column(
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Recent Results", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "Recent Results",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
                 if (state.history.isEmpty()) {
                     Text(
                         "No speed tests recorded yet. Tap Run Speed Test above.",
@@ -194,31 +230,45 @@ fun SpeedTestScreen(
                     state.history.forEach { item ->
                         GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "${item.serverLabel} (${if (item.viaVpn) "VPN" else "Direct"})",
-                                        style = MaterialTheme.typography.titleMedium
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = Formatters.formatDateTime(item.timestampMillis),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Column(horizontalAlignment = Alignment.End) {
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    modifier = Modifier.wrapContentWidth()
+                                ) {
                                     Text(
                                         text = String.format(Locale.US, "↓ %.1f  ↑ %.1f Mbps", item.downloadMbps, item.uploadMbps),
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = ext.cyanGlow
+                                        color = ext.cyanGlow,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                     Text(
                                         text = "Ping ${item.pingMs} ms",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -233,10 +283,28 @@ fun SpeedTestScreen(
 @Composable
 private fun MetricBox(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
     GlassCard(modifier = modifier, cornerRadius = 18.dp) {
-        Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(value, style = MaterialTheme.typography.titleMedium, color = color)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                color = color,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

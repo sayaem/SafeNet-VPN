@@ -17,11 +17,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,11 +34,13 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -49,7 +51,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,30 +66,33 @@ fun SafeNetBackground(
 ) {
     val ext = LocalSafeNetColors.current
     val bgColor = MaterialTheme.colorScheme.background
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(bgColor)
-            .drawBehind {
-                val violetAlpha = if (ext.isDark) 0.16f else 0.08f
-                val cyanAlpha = if (ext.isDark) 0.12f else 0.06f
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(ext.violetGlow.copy(alpha = violetAlpha), Color.Transparent),
-                        center = Offset(size.width * 0.15f, size.height * 0.12f),
-                        radius = size.maxDimension * 0.55f
+    val onBgColor = MaterialTheme.colorScheme.onBackground
+    CompositionLocalProvider(LocalContentColor provides onBgColor) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(bgColor)
+                .drawBehind {
+                    val violetAlpha = if (ext.isDark) 0.11f else 0.06f
+                    val cyanAlpha = if (ext.isDark) 0.10f else 0.05f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(ext.violetGlow.copy(alpha = violetAlpha), Color.Transparent),
+                            center = Offset(size.width * 0.25f, size.height * 0.10f),
+                            radius = size.maxDimension * 0.50f
+                        )
                     )
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(ext.cyanGlow.copy(alpha = cyanAlpha), Color.Transparent),
-                        center = Offset(size.width * 0.88f, size.height * 0.72f),
-                        radius = size.maxDimension * 0.5f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(ext.cyanGlow.copy(alpha = cyanAlpha), Color.Transparent),
+                            center = Offset(size.width * 0.85f, size.height * 0.82f),
+                            radius = size.maxDimension * 0.48f
+                        )
                     )
-                )
-            },
-        content = content
-    )
+                },
+            content = content
+        )
+    }
 }
 
 @Composable
@@ -101,6 +105,7 @@ fun GlassCard(
     content: @Composable BoxScope.() -> Unit
 ) {
     val ext = LocalSafeNetColors.current
+    val onSurface = MaterialTheme.colorScheme.onSurface
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -125,10 +130,37 @@ fun GlassCard(
             ),
         shape = shape,
         color = containerColor ?: ext.glassSurface,
+        contentColor = onSurface,
         border = BorderStroke(1.dp, borderColor ?: ext.glassBorder),
         tonalElevation = 2.dp
     ) {
-        Box(content = content)
+        CompositionLocalProvider(LocalContentColor provides onSurface) {
+            Box(content = content)
+        }
+    }
+}
+
+@Composable
+fun InlineBadgeChip(
+    text: String,
+    textColor: Color,
+    backgroundColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.wrapContentWidth(),
+        shape = CircleShape,
+        color = backgroundColor
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = textColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
     }
 }
 
@@ -159,7 +191,8 @@ fun FloatingGlassBottomBar(
                 .fillMaxWidth()
                 .border(1.dp, ext.glassBorder, RoundedCornerShape(28.dp)),
             shape = RoundedCornerShape(28.dp),
-            color = if (ext.isDark) Color(0xE60F1733) else Color(0xF2FFFFFF),
+            color = if (ext.isDark) Color(0xE60F1733) else Color(0xF5FFFFFF),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 8.dp,
             shadowElevation = 12.dp
         ) {
@@ -205,6 +238,7 @@ fun FloatingGlassBottomBar(
                             ),
                             color = activeColor,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -222,9 +256,10 @@ fun GradientStatusBadge(
 ) {
     val ext = LocalSafeNetColors.current
     Surface(
-        modifier = modifier,
+        modifier = modifier.wrapContentWidth(),
         shape = CircleShape,
         color = ext.glassSurface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, ext.glassBorder)
     ) {
         Row(
@@ -241,7 +276,10 @@ fun GradientStatusBadge(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip
             )
         }
     }

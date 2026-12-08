@@ -41,6 +41,9 @@ interface ServerDao {
     @Query("UPDATE vpn_servers SET lastConnectedAt = :timestamp WHERE ip = :ip")
     suspend fun updateLastConnected(ip: String, timestamp: Long)
 
+    @Query("UPDATE vpn_servers SET measuredSpeedBps = :measuredSpeedBps, hasNoDataFlag = :hasNoDataFlag WHERE ip = :ip")
+    suspend fun updateServerPerformance(ip: String, measuredSpeedBps: Long, hasNoDataFlag: Boolean)
+
     @Query("DELETE FROM vpn_servers")
     suspend fun clearAll()
 
@@ -52,7 +55,9 @@ interface ServerDao {
             if (old != null) {
                 server.copy(
                     isFavorite = old.isFavorite,
-                    lastConnectedAt = old.lastConnectedAt
+                    lastConnectedAt = old.lastConnectedAt,
+                    measuredSpeedBps = old.measuredSpeedBps,
+                    hasNoDataFlag = old.hasNoDataFlag
                 )
             } else {
                 server
@@ -96,7 +101,7 @@ interface SpeedTestDao {
         SessionHistoryEntity::class,
         SpeedTestEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class SafeNetDatabase : RoomDatabase() {

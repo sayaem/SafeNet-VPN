@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -48,6 +49,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -56,9 +59,11 @@ import androidx.lifecycle.viewModelScope
 import com.example.ads.AdManager
 import com.example.data.local.prefs.UserPreferences
 import com.example.data.local.prefs.UserPreferencesRepository
+import com.example.domain.model.ThemeMode
 import com.example.ui.components.GlassCard
 import com.example.ui.components.SafeNetBackground
 import com.example.ui.theme.LocalSafeNetColors
+import com.example.ui.theme.SafeNetVpnTheme
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -96,15 +101,53 @@ fun PremiumScreen(
 ) {
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val rewardedReady by viewModel.isRewardedReady.collectAsStateWithLifecycle()
-    var selectedPlan by remember { mutableStateOf("annual") }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val activity = LocalContext.current as? Activity
+
+    PremiumContent(
+        prefs = prefs,
+        rewardedReady = rewardedReady,
+        snackbarHostState = snackbarHostState,
+        onBack = onBack,
+        onWatchAdClick = {
+            viewModel.watchRewardedForFastPass(
+                activity = activity,
+                onGranted = {
+                    scope.launch { snackbarHostState.showSnackbar("1-Hour Fast Servers unlocked!") }
+                },
+                onUnavailable = {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            if (rewardedReady) "Unable to display ad right now."
+                            else "Rewarded ad is loading, try again in a moment."
+                        )
+                    }
+                }
+            )
+        },
+        onContinuePlan = { message ->
+            scope.launch { snackbarHostState.showSnackbar(message) }
+        }
+    )
+}
+
+@Composable
+fun PremiumContent(
+    prefs: UserPreferences,
+    rewardedReady: Boolean,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onBack: () -> Unit,
+    onWatchAdClick: () -> Unit,
+    onContinuePlan: (String) -> Unit
+) {
+    var selectedPlan by remember { mutableStateOf("annual") }
     val ext = LocalSafeNetColors.current
 
     SafeNetBackground {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { innerPadding ->
             Column(
@@ -114,23 +157,38 @@ fun PremiumScreen(
                     .navigationBarsPadding()
                     .padding(bottom = innerPadding.calculateBottomPadding())
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
-                    modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
                     }
-                    Text("SafeNet Pro", style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        text = "SafeNet Pro",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Column(
-                    modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     // Hero Pro Header Card
@@ -149,13 +207,22 @@ fun PremiumScreen(
                                     .background(Brush.linearGradient(listOf(ext.violetGlow, ext.cyanGlow))),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Filled.WorkspacePremium, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                                Icon(
+                                    imageVector = Icons.Filled.WorkspacePremium,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(30.dp)
+                                )
                             }
                             Spacer(modifier = Modifier.height(12.dp))
-                            Text("Unlock Maximum Velocity", style = MaterialTheme.typography.headlineMedium)
+                            Text(
+                                text = "Unlock Maximum Velocity",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                "Priority high-score servers, zero ads, and upcoming WireGuard dedicated nodes.",
+                                text = "Priority high-score servers, zero ads, and upcoming WireGuard dedicated nodes.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -167,12 +234,24 @@ fun PremiumScreen(
                                 "Upcoming dedicated WireGuard high-speed nodes"
                             ).forEach { benefit ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = ext.connected, modifier = Modifier.size(18.dp))
-                                    Text(benefit, style = MaterialTheme.typography.bodyMedium)
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = null,
+                                        tint = ext.connected,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = benefit,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                             }
                         }
@@ -189,46 +268,53 @@ fun PremiumScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Filled.Bolt, contentDescription = null, tint = ext.warning)
-                                Text("Free 1-Hour Fast Pass", style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    text = "Free 1-Hour Fast Pass",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                if (prefs.isFastPassActive) "Your 1-hour Fast Server pass is currently active!"
+                                text = if (prefs.isFastPassActive) "Your 1-hour Fast Server pass is currently active!"
                                 else "Watch one short rewarded video ad to unlock Fast servers for 60 minutes.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Button(
-                                onClick = {
-                                    viewModel.watchRewardedForFastPass(
-                                        activity = activity,
-                                        onGranted = {
-                                            scope.launch { snackbarHostState.showSnackbar("1-Hour Fast Servers unlocked!") }
-                                        },
-                                        onUnavailable = {
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar(
-                                                    if (rewardedReady) "Unable to display ad right now."
-                                                    else "Rewarded ad is loading, try again in a moment."
-                                                )
-                                            }
-                                        }
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("premium_watch_ad_button"),
+                                onClick = onWatchAdClick,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("premium_watch_ad_button"),
                                 shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = ext.warning, contentColor = Color.Black)
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ext.warning,
+                                    contentColor = Color(0xFF0F172A)
+                                )
                             ) {
                                 Icon(Icons.Filled.PlayCircleFilled, contentDescription = null)
                                 Spacer(modifier = Modifier.padding(horizontal = 4.dp))
-                                Text("Watch an Ad for 1h Fast Servers", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (rewardedReady) "Watch an Ad for 1h Fast Servers" else "Watch an Ad for 1h Fast Servers",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
 
-                    // Pricing Cards (UI-only preview)
-                    Text("Membership Plans", style = MaterialTheme.typography.titleLarge)
+                    // Pricing Cards
+                    Text(
+                        text = "Membership Plans",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -255,17 +341,22 @@ fun PremiumScreen(
 
                     Button(
                         onClick = {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Pro subscriptions will be enabled in Play Billing release. Use the Free 1-Hour Fast Pass above!")
-                            }
+                            onContinuePlan("Pro subscriptions will be enabled in Play Billing release. Use the Free 1-Hour Fast Pass above!")
                         },
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp),
                         shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ext.violetGlow, contentColor = Color.White)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ext.violetGlow,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
                     ) {
                         Text(
                             text = if (selectedPlan == "annual") "Continue Annual ($29.99/yr)" else "Continue Monthly ($4.99/mo)",
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -294,24 +385,71 @@ private fun PricingPlanCard(
         Column(modifier = Modifier.padding(16.dp)) {
             if (badge != null) {
                 Surface(
+                    modifier = Modifier.wrapContentWidth(),
                     shape = RoundedCornerShape(8.dp),
                     color = ext.cyanGlow.copy(alpha = 0.2f)
                 ) {
                     Text(
-                        badge,
+                        text = badge,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = ext.cyanGlow,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
             } else {
-                Spacer(modifier = Modifier.height(25.dp))
+                Spacer(modifier = Modifier.height(28.dp))
             }
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(price, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
-            Text(period, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = price,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1
+            )
+            Text(
+                text = period,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
         }
+    }
+}
+
+@Preview(name = "Premium Dark", showBackground = true, widthDp = 360)
+@Composable
+private fun PremiumDarkPreview() {
+    SafeNetVpnTheme(themeMode = ThemeMode.DARK) {
+        PremiumContent(
+            prefs = UserPreferences(),
+            rewardedReady = true,
+            onBack = {},
+            onWatchAdClick = {},
+            onContinuePlan = {}
+        )
+    }
+}
+
+@Preview(name = "Premium Light", showBackground = true, widthDp = 360)
+@Composable
+private fun PremiumLightPreview() {
+    SafeNetVpnTheme(themeMode = ThemeMode.LIGHT) {
+        PremiumContent(
+            prefs = UserPreferences(themeMode = ThemeMode.LIGHT),
+            rewardedReady = true,
+            onBack = {},
+            onWatchAdClick = {},
+            onContinuePlan = {}
+        )
     }
 }

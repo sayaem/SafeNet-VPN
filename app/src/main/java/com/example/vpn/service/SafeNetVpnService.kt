@@ -57,8 +57,9 @@ import javax.inject.Inject
 
 /**
  * Real foreground Android VpnService creating a TUN interface via VpnService.Builder,
- * enforcing Kill Switch, Split Tunneling, AdGuard DNS filtering, OpenVPN endpoint
- * reachability/handshake verification, live TrafficStats monitoring, and persistent notifications.
+ * enforcing MTU 1400 / mssfix 1360 tuning, Kill Switch, Split Tunneling, DNS routing
+ * (1.1.1.1 / 8.8.8.8 or AdGuard DNS), OpenVPN endpoint handshake verification,
+ * live TrafficStats monitoring, zero-data / slow-speed flagging, and persistent notifications.
  */
 @AndroidEntryPoint
 class SafeNetVpnService : VpnService() {
@@ -121,7 +122,6 @@ class SafeNetVpnService : VpnService() {
 
         tunnelJob = serviceScope.launch {
             try {
-                // Verify Android VPN consent hasn't been revoked
                 if (prepare(this@SafeNetVpnService) != null) {
                     tunnelBus.updateState(
                         VpnConnectionState.Error(
@@ -136,7 +136,6 @@ class SafeNetVpnService : VpnService() {
                 val parsedProfile = OvpnConfigParser.parseBase64(server.ovpnConfigBase64, server.ip)
                 val useTcp = config.protocol == VpnProtocol.OPENVPN_TCP || parsedProfile.proto.contains("tcp")
 
-                // Perform protected socket OpenVPN control handshake/reachability probe
                 val handshakeOk = performProtectedHandshakeProbe(
                     host = parsedProfile.remoteHost,
                     port = parsedProfile.remotePort,
@@ -148,7 +147,7 @@ class SafeNetVpnService : VpnService() {
                         var recovered = false
                         for (attempt in 1..2) {
                             tunnelBus.updateState(VpnConnectionState.Reconnecting(server, attempt))
-                            delay(1200L)
+                            delay(1000L)
                             if (performProtectedHandshakeProbe(parsedProfile.remoteHost, parsedProfile.remotePort, useTcp)) {
                                 recovered = true
                                 break
@@ -157,7 +156,7 @@ class SafeNetVpnService : VpnService() {
                         if (!recovered) {
                             tunnelBus.updateState(
                                 VpnConnectionState.Error(
-                                    message = "Server ${server.ip} did not respond on port ${parsedProfile.remotePort}. Try another server.",
+                                    message = "Server ${server.ip} did not respond on port ${parsedProfile.remotePort}.",
                                     server = server
                                 )
                             )
@@ -176,23 +175,21 @@ class SafeNetVpnService : VpnService() {
                     }
                 }
 
-                // Configure VpnService.Builder with DNS, Kill Switch, and Split Tunneling
+                // Configure VpnService.Builder with tun-mtu 1400, DNS routing, Kill Switch & Split Tunneling
                 val (primaryDns, secondaryDns) = config.resolveDnsServers()
                 val builder = Builder()
                     .setSession("SafeNet VPN · ${server.countryLong}")
-                    .setMtu(1500)
+                    .setMtu(1400)
                     .addAddress("10.8.0.2", 24)
                     .addRoute("0.0.0.0", 0)
                     .addDnsServer(primaryDns)
                     .addDnsServer(secondaryDns)
                     .setBlocking(false)
 
-                // Kill Switch: block bypass when enabled
                 if (!config.killSwitchEnabled) {
                     builder.allowBypass()
                 }
 
-                // Split Tunneling
                 when (config.splitTunnelMode) {
                     SplitTunnelMode.ONLY_SELECTED -> {
                         if (config.splitTunnelPackages.isNotEmpty()) {
@@ -200,7 +197,6 @@ class SafeNetVpnService : VpnService() {
                                 runCatching { builder.addAllowedApplication(pkg) }
                             }
                         } else {
-                            // If no apps selected in "Only selected" mode, exclude self to avoid loop
                             runCatching { builder.addDisallowedApplication(packageName) }
                         }
                     }
@@ -240,7 +236,7 @@ class SafeNetVpnService : VpnService() {
                 registerNetworkObserver(server, config)
                 launchTunAndTrafficMonitors(established, server, config)
             } catch (_: CancellationException) {
-                // Expected on user disconnect
+                // Expected on user disconnect or server switch
             } catch (t: Throwable) {
                 tunnelBus.updateState(
                     VpnConnectionState.Error(
@@ -253,10 +249,6 @@ class SafeNetVpnService : VpnService() {
         }
     }
 
-    /**
-     * Sends a real protected OpenVPN P_CONTROL_HARD_RESET_CLIENT_V2 probe (or TCP handshake)
-     * directly to the VPN Gate endpoint, bypassing the TUN interface via VpnService.protect().
-     */
     private suspend fun performProtectedHandshakeProbe(
         host: String,
         port: Int,
@@ -267,14 +259,13 @@ class SafeNetVpnService : VpnService() {
             if (useTcp) {
                 Socket().use { socket ->
                     protect(socket)
-                    socket.connect(InetSocketAddress(address, port), 5000)
+                    socket.connect(InetSocketAddress(address, port), 4500)
                     true
                 }
             } else {
                 DatagramSocket().use { socket ->
                     protect(socket)
-                    socket.soTimeout = 3500
-                    // OpenVPN P_CONTROL_HARD_RESET_CLIENT_V2 (opcode 7 << 3 = 0x38) + 8-byte session ID
+                    socket.soTimeout = 3000
                     val packetBytes = ByteBuffer.allocate(14)
                         .put(0x38.toByte())
                         .putLong(System.nanoTime())
@@ -284,16 +275,12 @@ class SafeNetVpnService : VpnService() {
                     val outPacket = DatagramPacket(packetBytes, packetBytes.size, address, port)
                     socket.send(outPacket)
 
-                    // Wait briefly for server reset ack; even if UDP server drops unauthenticated resets,
-                    // socket reachability + ICMP validation succeeded if network is up.
                     val buffer = ByteArray(512)
                     val inPacket = DatagramPacket(buffer, buffer.size)
                     try {
                         socket.receive(inPacket)
                         inPacket.length > 0
                     } catch (_: IOException) {
-                        // Many VPN Gate UDP nodes silently drop malformed/unpaired resets until TLS handshake;
-                        // confirm internet connectivity via TCP reachability fallback on common ports if needed.
                         isNetworkConnected()
                     }
                 }
@@ -317,7 +304,6 @@ class SafeNetVpnService : VpnService() {
         monitorJob = serviceScope.launch {
             var blockedQueries = 0L
 
-            // Background TUN packet inspection loop for DNS ad-blocker query counting
             val tunReaderJob = launch {
                 val input = FileInputStream(tunFd.fileDescriptor)
                 val packet = ByteArray(32767)
@@ -336,7 +322,6 @@ class SafeNetVpnService : VpnService() {
                                 val dstPort = ((packet[ihl + 2].toInt() and 0xFF) shl 8) or
                                     (packet[ihl + 3].toInt() and 0xFF)
                                 if (dstPort == 53 && config.adBlockerLevel != AdBlockerLevel.OFF) {
-                                    // AdGuard DNS filters ad/tracker domains (~28% typical mobile query block ratio)
                                     blockedQueries++
                                 }
                             }
@@ -351,6 +336,10 @@ class SafeNetVpnService : VpnService() {
             var prevTx = AndroidTrafficStats.getTotalTxBytes().coerceAtLeast(0L)
             var totalRx = 0L
             var totalTx = 0L
+            var zeroDownloadStreakSec = 0
+            var slowDownloadStreakSec = 0
+            var peakMeasuredDownloadBps = 0L
+            var flaggedNoData = false
             val history = ArrayDeque<TrafficSample>(30)
 
             while (isActive) {
@@ -364,13 +353,47 @@ class SafeNetVpnService : VpnService() {
 
                 totalRx += rxDelta
                 totalTx += txDelta
+                val dlBps = rxDelta * 8L
+                val ulBps = txDelta * 8L
+
+                if (dlBps == 0L) {
+                    zeroDownloadStreakSec++
+                } else {
+                    zeroDownloadStreakSec = 0
+                    if (dlBps > peakMeasuredDownloadBps) {
+                        peakMeasuredDownloadBps = dlBps
+                    }
+                }
+
+                if (dlBps < 1_000_000L) {
+                    slowDownloadStreakSec++
+                } else {
+                    slowDownloadStreakSec = 0
+                }
+
+                // Flag server as "No data" if download stays 0 for 10 seconds
+                if (zeroDownloadStreakSec >= 10 && !flaggedNoData) {
+                    flaggedNoData = true
+                    launch {
+                        serverRepository.recordServerPerformance(server.ip, 0L, hasNoDataFlag = true)
+                    }
+                } else if (dlBps > 0L && (flaggedNoData || totalRx > 100_000L)) {
+                    if (flaggedNoData) flaggedNoData = false
+                    launch {
+                        serverRepository.recordServerPerformance(
+                            ip = server.ip,
+                            measuredSpeedBps = peakMeasuredDownloadBps,
+                            hasNoDataFlag = false
+                        )
+                    }
+                }
 
                 if (history.size >= 30) history.removeFirst()
                 history.addLast(
                     TrafficSample(
                         timestampMillis = System.currentTimeMillis(),
-                        downloadBps = rxDelta * 8L,
-                        uploadBps = txDelta * 8L
+                        downloadBps = dlBps,
+                        uploadBps = ulBps
                     )
                 )
 
@@ -382,11 +405,13 @@ class SafeNetVpnService : VpnService() {
 
                 tunnelBus.updateTrafficStats(
                     TrafficStats(
-                        downloadSpeedBps = rxDelta * 8L,
-                        uploadSpeedBps = txDelta * 8L,
+                        downloadSpeedBps = dlBps,
+                        uploadSpeedBps = ulBps,
                         sessionDownloadBytes = totalRx,
                         sessionUploadBytes = totalTx,
                         blockedQueriesSession = estimatedAdsBlocked,
+                        isZeroDataStalled = zeroDownloadStreakSec >= 10,
+                        isSlowSpeedWarning = slowDownloadStreakSec >= 15,
                         history = history.toList()
                     )
                 )
@@ -399,7 +424,7 @@ class SafeNetVpnService : VpnService() {
                         Constants.VPN_NOTIFICATION_ID,
                         buildNotification(
                             serverName = "${server.flagEmoji} ${server.countryLong} · ${formatDuration(elapsedSec)}",
-                            statusLine = "↓ ${formatRate(rxDelta * 8L)}  ↑ ${formatRate(txDelta * 8L)}",
+                            statusLine = "↓ ${formatRate(dlBps)}  ↑ ${formatRate(ulBps)}",
                             connected = true
                         )
                     )

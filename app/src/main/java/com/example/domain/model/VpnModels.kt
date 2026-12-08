@@ -16,7 +16,7 @@ enum class AdBlockerLevel(
 ) {
     OFF(
         title = "Off",
-        description = "Standard DNS routing without filtering",
+        description = "Standard DNS (1.1.1.1 / 8.8.8.8) without ad filtering",
         primaryDns = null,
         secondaryDns = null
     ),
@@ -52,10 +52,11 @@ enum class ThemeMode(val title: String) {
 }
 
 enum class DnsPreset(val title: String, val primary: String, val secondary: String) {
+    DEFAULT_FAST("Cloudflare + Google", "1.1.1.1", "8.8.8.8"),
     ADGUARD_DEFAULT("AdGuard DNS", "94.140.14.14", "94.140.15.15"),
     CLOUDFLARE("Cloudflare", "1.1.1.1", "1.0.0.1"),
     GOOGLE("Google DNS", "8.8.8.8", "8.8.4.4"),
-    CUSTOM("Custom DNS", "94.140.14.14", "94.140.15.15")
+    CUSTOM("Custom DNS", "1.1.1.1", "8.8.8.8")
 }
 
 data class VpnServer(
@@ -74,6 +75,9 @@ data class VpnServer(
     val operator: String,
     val message: String,
     val ovpnConfigBase64: String,
+    val protocol: String = "UDP",
+    val measuredSpeedBps: Long = 0L,
+    val hasNoDataFlag: Boolean = false,
     val isFast: Boolean = false,
     val isFavorite: Boolean = false,
     val lastConnectedAt: Long = 0L
@@ -84,6 +88,9 @@ data class VpnServer(
     val speedMbps: Double
         get() = speedBps / 1_000_000.0
 
+    val effectiveDisplaySpeedBps: Long
+        get() = if (measuredSpeedBps > 0L) measuredSpeedBps else speedBps
+
     companion object {
         fun countryCodeToFlag(code: String): String {
             val clean = code.trim().uppercase()
@@ -92,12 +99,14 @@ data class VpnServer(
             val second = Character.codePointAt(clean, 1) - 'A'.code + 0x1F1E6
             return String(Character.toChars(first)) + String(Character.toChars(second))
         }
+
+        val ASIA_NEARBY_CODES = setOf("SG", "JP", "KR", "IN", "HK")
     }
 }
 
 sealed class VpnConnectionState {
     data object Disconnected : VpnConnectionState()
-    data class Connecting(val server: VpnServer) : VpnConnectionState()
+    data class Connecting(val server: VpnServer, val statusDetail: String = "Negotiating OpenVPN handshake...") : VpnConnectionState()
     data class Reconnecting(val server: VpnServer, val attempt: Int) : VpnConnectionState()
     data class Connected(
         val server: VpnServer,
@@ -120,6 +129,8 @@ data class TrafficStats(
     val sessionDownloadBytes: Long = 0L,
     val sessionUploadBytes: Long = 0L,
     val blockedQueriesSession: Long = 0L,
+    val isZeroDataStalled: Boolean = false,
+    val isSlowSpeedWarning: Boolean = false,
     val history: List<TrafficSample> = emptyList()
 )
 
@@ -128,6 +139,11 @@ data class PublicIpInfo(
     val country: String = "Detecting",
     val countryCode: String = "",
     val isp: String = ""
+)
+
+data class PrivateDnsInfo(
+    val isStrictMode: Boolean = false,
+    val serverName: String? = null
 )
 
 data class VpnSessionRecord(

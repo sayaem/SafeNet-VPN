@@ -23,9 +23,12 @@ data class ServerEntity(
     val operator: String,
     val message: String,
     val ovpnConfigBase64: String,
-    val isFast: Boolean,
-    val isFavorite: Boolean,
-    val lastConnectedAt: Long
+    val protocol: String = "UDP",
+    val measuredSpeedBps: Long = 0L,
+    val hasNoDataFlag: Boolean = false,
+    val isFast: Boolean = false,
+    val isFavorite: Boolean = false,
+    val lastConnectedAt: Long = 0L
 ) {
     fun toDomain(): VpnServer = VpnServer(
         ip = ip,
@@ -43,6 +46,9 @@ data class ServerEntity(
         operator = operator,
         message = message,
         ovpnConfigBase64 = ovpnConfigBase64,
+        protocol = protocol,
+        measuredSpeedBps = measuredSpeedBps,
+        hasNoDataFlag = hasNoDataFlag,
         isFast = isFast,
         isFavorite = isFavorite,
         lastConnectedAt = lastConnectedAt
@@ -65,6 +71,9 @@ data class ServerEntity(
             operator = server.operator,
             message = server.message,
             ovpnConfigBase64 = server.ovpnConfigBase64,
+            protocol = server.protocol,
+            measuredSpeedBps = server.measuredSpeedBps,
+            hasNoDataFlag = server.hasNoDataFlag,
             isFast = server.isFast,
             isFavorite = server.isFavorite,
             lastConnectedAt = server.lastConnectedAt

@@ -10,11 +10,13 @@ data class ParsedOvpnProfile(
     val auth: String,
     val hasCaCertificate: Boolean,
     val hasTlsAuth: Boolean,
-    val rawConfig: String
+    val rawConfig: String,
+    val optimizedConfig: String
 )
 
 /**
- * Parses Base64-encoded OpenVPN (.ovpn) profiles provided by VPN Gate.
+ * Parses Base64-encoded OpenVPN (.ovpn) profiles provided by VPN Gate
+ * and injects throughput-optimized MTU and socket buffer directives.
  */
 object OvpnConfigParser {
 
@@ -29,26 +31,45 @@ object OvpnConfigParser {
         var cipher = "AES-128-CBC"
         var auth = "SHA1"
 
+        val cleanedLines = mutableListOf<String>()
         raw.lineSequence().forEach { line ->
             val trimmed = line.trim()
             if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith(";")) return@forEach
             val parts = trimmed.split(Regex("\\s+"))
-            when (parts.firstOrNull()?.lowercase()) {
+            when (val directive = parts.firstOrNull()?.lowercase()) {
                 "remote" -> {
                     if (parts.size >= 2) remoteHost = parts[1]
                     if (parts.size >= 3) remotePort = parts[2].toIntOrNull() ?: remotePort
+                    cleanedLines += trimmed
                 }
                 "proto" -> {
-                    if (parts.size >= 2) proto = parts[1].lowercase()
+                    if (parts.size >= 2) {
+                        proto = if (parts[1].lowercase().contains("tcp")) "tcp" else "udp"
+                    }
+                    cleanedLines += trimmed
                 }
                 "cipher", "data-ciphers" -> {
                     if (parts.size >= 2) cipher = parts[1]
+                    cleanedLines += trimmed
                 }
                 "auth" -> {
                     if (parts.size >= 2) auth = parts[1]
+                    cleanedLines += trimmed
                 }
+                "tun-mtu", "mssfix", "sndbuf", "rcvbuf" -> {
+                    // Replace below with tuned directives for optimal VPN Gate throughput
+                }
+                else -> cleanedLines += trimmed
             }
         }
+
+        val tuningDirectives = listOf(
+            "tun-mtu 1400",
+            "mssfix 1360",
+            "sndbuf 524288",
+            "rcvbuf 524288"
+        )
+        val optimized = (cleanedLines + tuningDirectives).joinToString(separator = "\n")
 
         return ParsedOvpnProfile(
             remoteHost = remoteHost,
@@ -58,7 +79,8 @@ object OvpnConfigParser {
             auth = auth,
             hasCaCertificate = raw.contains("<ca>"),
             hasTlsAuth = raw.contains("<tls-auth>") || raw.contains("<tls-crypt>"),
-            rawConfig = raw
+            rawConfig = raw,
+            optimizedConfig = optimized
         )
     }
 }

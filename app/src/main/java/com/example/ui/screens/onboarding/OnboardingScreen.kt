@@ -209,7 +209,7 @@ fun OnboardingScreen(
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = ext.violetGlow,
-                    contentColor = Color.White
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
                 Text(
@@ -242,7 +242,8 @@ private fun OnboardingIllustration(
         label = "pulse"
     )
 
-    Canvas(modifier = modifier) {
+                val needleColor = MaterialTheme.colorScheme.onBackground
+                Canvas(modifier = modifier) {
         val cx = size.width / 2f
         val cy = size.height / 2f
         val r = size.minDimension * 0.42f
@@ -322,7 +323,7 @@ private fun OnboardingIllustration(
                 val nx = cx + cos(needleRad).toFloat() * r * 0.72f
                 val ny = cy + sin(needleRad).toFloat() * r * 0.72f
                 drawLine(
-                    color = Color.White,
+                    color = needleColor,
                     start = Offset(cx, cy),
                     end = Offset(nx, ny),
                     strokeWidth = 7f,

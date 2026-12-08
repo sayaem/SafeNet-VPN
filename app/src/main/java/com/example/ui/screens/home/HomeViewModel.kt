@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -31,6 +30,7 @@ import javax.inject.Inject
 sealed interface HomeDialogState {
     data object None : HomeDialogState
     data object PrivacyNotice : HomeDialogState
+    data class PrivateDnsDetected(val serverName: String?) : HomeDialogState
     data object VpnPermissionRationale : HomeDialogState
     data object NotificationPermissionRationale : HomeDialogState
     data class ConnectionError(val title: String, val message: String) : HomeDialogState
@@ -51,6 +51,7 @@ sealed interface HomeEvent {
     data object ConnectButtonTapped : HomeEvent
     data object AcceptPrivacyNotice : HomeEvent
     data object DismissDialog : HomeEvent
+    data object OpenPrivateDnsSettings : HomeEvent
     data object ProceedVpnPermission : HomeEvent
     data object VpnPermissionGranted : HomeEvent
     data object VpnPermissionDenied : HomeEvent
@@ -58,12 +59,14 @@ sealed interface HomeEvent {
     data class ToggleKillSwitch(val enabled: Boolean) : HomeEvent
     data object RefreshPublicIp : HomeEvent
     data object RetryConnect : HomeEvent
+    data object SwitchSlowServer : HomeEvent
 }
 
 sealed interface HomeEffect {
     data object RequestVpnPermission : HomeEffect
     data object RequestNotificationPermission : HomeEffect
     data object OpenServerList : HomeEffect
+    data object OpenWirelessSettings : HomeEffect
     data class ShowDisconnectAd(val placeholder: Boolean = false) : HomeEffect
 }
 
@@ -165,13 +168,20 @@ class HomeViewModel @Inject constructor(
             HomeEvent.AcceptPrivacyNotice -> viewModelScope.launch {
                 preferencesRepository.setPrivacyNoticeAccepted(true)
                 _dialogState.value = HomeDialogState.None
-                if (!hasVpnConsent) {
+                val privateDns = vpnEngineManager.checkPrivateDns()
+                if (privateDns.isStrictMode) {
+                    _dialogState.value = HomeDialogState.PrivateDnsDetected(privateDns.serverName)
+                } else if (!hasVpnConsent) {
                     _dialogState.value = HomeDialogState.VpnPermissionRationale
                 } else {
                     startConnectFlow()
                 }
             }
             HomeEvent.DismissDialog -> _dialogState.value = HomeDialogState.None
+            HomeEvent.OpenPrivateDnsSettings -> viewModelScope.launch {
+                _dialogState.value = HomeDialogState.None
+                _effect.emit(HomeEffect.OpenWirelessSettings)
+            }
             HomeEvent.ProceedVpnPermission -> viewModelScope.launch {
                 _dialogState.value = HomeDialogState.None
                 _effect.emit(HomeEffect.RequestVpnPermission)
@@ -202,6 +212,9 @@ class HomeViewModel @Inject constructor(
                 _dialogState.value = HomeDialogState.None
                 startConnectFlow()
             }
+            HomeEvent.SwitchSlowServer -> viewModelScope.launch {
+                vpnEngineManager.switchToNextBestServer()
+            }
         }
     }
 
@@ -220,6 +233,12 @@ class HomeViewModel @Inject constructor(
             val prefs = preferencesRepository.preferencesFlow.first()
             if (!prefs.privacyNoticeAccepted) {
                 _dialogState.value = HomeDialogState.PrivacyNotice
+                return@launch
+            }
+
+            val privateDns = vpnEngineManager.checkPrivateDns()
+            if (privateDns.isStrictMode) {
+                _dialogState.value = HomeDialogState.PrivateDnsDetected(privateDns.serverName)
                 return@launch
             }
 

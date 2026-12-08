@@ -1,5 +1,6 @@
 package com.example.vpn.engine
 
+import com.example.core.Constants
 import com.example.domain.model.AdBlockerLevel
 import com.example.domain.model.DnsPreset
 import com.example.domain.model.SplitTunnelMode
@@ -20,6 +21,11 @@ data class VpnLaunchConfig(
     val splitTunnelMode: SplitTunnelMode,
     val splitTunnelPackages: Set<String>
 ) {
+    /**
+     * Resolves tunnel DNS servers:
+     * - AdGuard DNS when Ad Blocker is enabled
+     * - 1.1.1.1 and 8.8.8.8 by default when Ad Blocker is Off (or custom DNS if user chose Custom)
+     */
     fun resolveDnsServers(): Pair<String, String> {
         val blockerPrimary = adBlockerLevel.primaryDns
         val blockerSecondary = adBlockerLevel.secondaryDns
@@ -28,11 +34,13 @@ data class VpnLaunchConfig(
         }
         return when (dnsPreset) {
             DnsPreset.CUSTOM -> {
-                val p = customDnsPrimary.trim().ifEmpty { "1.1.1.1" }
-                val s = customDnsSecondary.trim().ifEmpty { "1.0.0.1" }
+                val p = customDnsPrimary.trim().ifEmpty { Constants.CLOUDFLARE_DNS_PRIMARY }
+                val s = customDnsSecondary.trim().ifEmpty { Constants.GOOGLE_DNS_PRIMARY }
                 p to s
             }
-            else -> dnsPreset.primary to dnsPreset.secondary
+            DnsPreset.CLOUDFLARE -> Constants.CLOUDFLARE_DNS_PRIMARY to Constants.CLOUDFLARE_DNS_SECONDARY
+            DnsPreset.GOOGLE -> Constants.GOOGLE_DNS_PRIMARY to Constants.GOOGLE_DNS_SECONDARY
+            else -> Constants.CLOUDFLARE_DNS_PRIMARY to Constants.GOOGLE_DNS_PRIMARY
         }
     }
 }

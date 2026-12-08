@@ -1,12 +1,16 @@
 package com.example.ui.screens.servers
 
+import android.content.Context
+import android.net.VpnService
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.prefs.UserPreferences
 import com.example.data.local.prefs.UserPreferencesRepository
 import com.example.data.repository.ServerRepository
 import com.example.domain.model.VpnServer
 import com.example.vpn.engine.VpnEngineManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -22,6 +26,7 @@ import javax.inject.Inject
 enum class ServerTab(val label: String) {
     ALL("All"),
     FAST("Fast"),
+    NEARBY("Nearby"),
     FAVORITES("Favorites"),
     RECENT("Recent")
 }
@@ -54,7 +59,7 @@ sealed interface ServerListEffect {
 
 @HiltViewModel
 class ServerListViewModel @Inject constructor(
-    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+    @ApplicationContext private val appContext: Context,
     private val serverRepository: ServerRepository,
     private val preferencesRepository: UserPreferencesRepository,
     private val vpnEngineManager: VpnEngineManager
@@ -89,11 +94,18 @@ class ServerListViewModel @Inject constructor(
         val recent = values[3] as List<VpnServer>
         @Suppress("UNCHECKED_CAST")
         val uiTuple = values[4] as Tuple5<ServerTab, String, Boolean, Boolean, String?>
-        val prefs = values[5] as com.example.data.local.prefs.UserPreferences
+        val prefs = values[5] as UserPreferences
+
+        val nearby = all.sortedWith(
+            compareByDescending<VpnServer> { it.countryShort.uppercase() in VpnServer.ASIA_NEARBY_CODES }
+                .thenBy { it.pingMs }
+                .thenByDescending { it.score }
+        )
 
         val baseList = when (uiTuple.first) {
             ServerTab.ALL -> all
             ServerTab.FAST -> fast
+            ServerTab.NEARBY -> nearby
             ServerTab.FAVORITES -> favs
             ServerTab.RECENT -> recent
         }
@@ -145,25 +157,34 @@ class ServerListViewModel @Inject constructor(
             is ServerListEvent.SelectServer -> viewModelScope.launch {
                 preferencesRepository.setSelectedServerIp(event.server.ip)
                 val prefs = preferencesRepository.preferencesFlow.first()
-                if (prefs.privacyNoticeAccepted && android.net.VpnService.prepare(vpnApplicationContext()) == null) {
+                if (prefs.privacyNoticeAccepted &&
+                    !vpnEngineManager.checkPrivateDns().isStrictMode &&
+                    VpnService.prepare(appContext) == null
+                ) {
                     vpnEngineManager.connect(event.server)
                 }
                 _effect.emit(ServerListEffect.NavigateBackToHome)
             }
             ServerListEvent.SelectAutoBest -> viewModelScope.launch {
-                val best = serverRepository.getBestServer()
-                if (best != null) {
-                    preferencesRepository.setSelectedServerIp(best.ip)
-                    _effect.emit(ServerListEffect.NavigateBackToHome)
-                } else {
-                    _effect.emit(ServerListEffect.ShowMessage("Pull to refresh servers first."))
+                val prefs = preferencesRepository.preferencesFlow.first()
+                if (!prefs.privacyNoticeAccepted || VpnService.prepare(appContext) != null) {
+                    val best = serverRepository.getBestServer()
+                    if (best != null) {
+                        preferencesRepository.setSelectedServerIp(best.ip)
+                        _effect.emit(ServerListEffect.NavigateBackToHome)
+                    } else {
+                        _effect.emit(ServerListEffect.ShowMessage("Pull to refresh servers first."))
+                    }
+                    return@launch
                 }
+                if (vpnEngineManager.checkPrivateDns().isStrictMode) {
+                    _effect.emit(ServerListEffect.NavigateBackToHome)
+                    return@launch
+                }
+                vpnEngineManager.connectAutoBest()
+                _effect.emit(ServerListEffect.NavigateBackToHome)
             }
         }
-    }
-
-    private fun vpnApplicationContext(): android.content.Context {
-        return appContext
     }
 
     private suspend fun refreshInternal(isInitialLoad: Boolean) {

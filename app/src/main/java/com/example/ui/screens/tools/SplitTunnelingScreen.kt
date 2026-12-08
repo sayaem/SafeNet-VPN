@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,26 +66,43 @@ fun SplitTunnelingScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(top = 8.dp),
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("split_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
                     }
-                    Text("Split Tunneling", style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        text = "Split Tunneling",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-                Row {
+                Row(modifier = Modifier.wrapContentWidth()) {
                     TextButton(onClick = { viewModel.onEvent(SplitTunnelingEvent.SelectAll) }) {
-                        Text("All")
+                        Text("All", maxLines = 1, softWrap = false)
                     }
                     TextButton(onClick = { viewModel.onEvent(SplitTunnelingEvent.ClearAll) }) {
-                        Text("Clear")
+                        Text("Clear", maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -92,17 +110,26 @@ fun SplitTunnelingScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             SingleChoiceSegmentedButtonRow(
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth()
             ) {
                 SplitTunnelMode.entries.forEachIndexed { index, mode ->
                     SegmentedButton(
                         selected = state.mode == mode,
                         onClick = { viewModel.onEvent(SplitTunnelingEvent.ModeChanged(mode)) },
                         shape = SegmentedButtonDefaults.itemShape(index, SplitTunnelMode.entries.size),
+                        colors = SegmentedButtonDefaults.colors(
+                            activeContainerColor = ext.violetGlow,
+                            activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                            inactiveContainerColor = ext.glassSurface,
+                            inactiveContentColor = MaterialTheme.colorScheme.onSurface
+                        ),
                         label = {
                             Text(
                                 text = if (mode == SplitTunnelMode.BYPASS_SELECTED) "Bypass Selected" else "Only Selected",
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -115,7 +142,9 @@ fun SplitTunnelingScreen(
                 text = state.mode.description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth()
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -123,15 +152,34 @@ fun SplitTunnelingScreen(
             OutlinedTextField(
                 value = state.searchQuery,
                 onValueChange = { viewModel.onEvent(SplitTunnelingEvent.SearchChanged(it)) },
-                placeholder = { Text("Search installed apps") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                placeholder = {
+                    Text(
+                        "Search installed apps",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     focusedContainerColor = ext.glassSurface,
-                    unfocusedContainerColor = ext.glassSurface
+                    unfocusedContainerColor = ext.glassSurface,
+                    focusedBorderColor = ext.cyanGlow,
+                    unfocusedBorderColor = ext.glassBorder
                 ),
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth()
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -142,7 +190,9 @@ fun SplitTunnelingScreen(
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier.widthIn(max = 600.dp).fillMaxSize(),
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -152,9 +202,11 @@ fun SplitTunnelingScreen(
                         }
                         GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -168,16 +220,34 @@ fun SplitTunnelingScreen(
                                             modifier = Modifier.size(38.dp)
                                         )
                                     } else {
-                                        Icon(Icons.Filled.Android, contentDescription = app.appName, modifier = Modifier.size(38.dp))
+                                        Icon(
+                                            imageVector = Icons.Filled.Android,
+                                            contentDescription = app.appName,
+                                            tint = ext.cyanGlow,
+                                            modifier = Modifier.size(38.dp)
+                                        )
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(app.appName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            text = app.appName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = app.packageName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                                 Switch(
                                     checked = app.isSelected,
-                                    onCheckedChange = { viewModel.onEvent(SplitTunnelingEvent.ToggleApp(app.packageName)) }
+                                    onCheckedChange = { viewModel.onEvent(SplitTunnelingEvent.ToggleApp(app.packageName)) },
+                                    modifier = Modifier.wrapContentWidth()
                                 )
                             }
                         }

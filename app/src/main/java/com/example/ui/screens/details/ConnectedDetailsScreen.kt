@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,47 +75,72 @@ fun ConnectedDetailsScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("details_back_button")) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
                 }
-                Text("Live Tunnel Details", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    text = "Live Tunnel Details",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             Column(
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Header status card
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(20.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = connected?.let { "${it.server.flagEmoji} ${it.server.countryLong}" } ?: "Disconnected",
-                                style = MaterialTheme.typography.titleLarge
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = connected?.let { "Server IP: ${it.server.ip}" } ?: "No active tunnel",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Text(
                             text = Formatters.formatDuration(state.elapsedSeconds),
                             style = MaterialTheme.typography.headlineMedium,
-                            color = ext.connected
+                            color = ext.connected,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.wrapContentWidth()
                         )
                     }
                 }
@@ -123,12 +150,21 @@ fun ConnectedDetailsScreen(
                     Column(modifier = Modifier.padding(18.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Live Throughput", style = MaterialTheme.typography.titleMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text("● Down", style = MaterialTheme.typography.labelSmall, color = ext.cyanGlow)
-                                Text("● Up", style = MaterialTheme.typography.labelSmall, color = ext.violetGlow)
+                            Text(
+                                text = "Live Throughput",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.wrapContentWidth()
+                            ) {
+                                Text("● Down", style = MaterialTheme.typography.labelSmall, color = ext.cyanGlow, maxLines = 1, softWrap = false)
+                                Text("● Up", style = MaterialTheme.typography.labelSmall, color = ext.violetGlow, maxLines = 1, softWrap = false)
                             }
                         }
                         Spacer(modifier = Modifier.height(14.dp))
@@ -144,14 +180,18 @@ fun ConnectedDetailsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                "↓ ${Formatters.formatSpeedBps(state.trafficStats.downloadSpeedBps)}",
+                                text = "↓ ${Formatters.formatSpeedBps(state.trafficStats.downloadSpeedBps)}",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = ext.cyanGlow
+                                color = ext.cyanGlow,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             Text(
-                                "↑ ${Formatters.formatSpeedBps(state.trafficStats.uploadSpeedBps)}",
+                                text = "↑ ${Formatters.formatSpeedBps(state.trafficStats.uploadSpeedBps)}",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = ext.violetGlow
+                                color = ext.violetGlow,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -188,12 +228,17 @@ fun ConnectedDetailsScreen(
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ext.softError,
-                        contentColor = Color.White
+                        contentColor = if (ext.isDark) Color(0xFF0F172A) else Color(0xFFF8FAFF)
                     )
                 ) {
                     Icon(Icons.Filled.PowerSettingsNew, contentDescription = null)
                     Spacer(modifier = Modifier.padding(horizontal = 4.dp))
-                    Text("Disconnect Tunnel", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    Text(
+                        text = "Disconnect Tunnel",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }
@@ -204,10 +249,23 @@ fun ConnectedDetailsScreen(
 private fun DetailRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.wrapContentWidth()
+        )
     }
 }
 
@@ -221,7 +279,6 @@ private fun LiveSpeedLineChart(
         val w = size.width
         val h = size.height
 
-        // Subtle horizontal grid lines
         for (i in 1..3) {
             val y = h * (i / 4f)
             drawLine(

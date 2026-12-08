@@ -2,6 +2,7 @@ package com.example.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -46,13 +47,13 @@ val LocalSafeNetColors = staticCompositionLocalOf {
 
 private val SafeNetDarkColorScheme = darkColorScheme(
     primary = ElectricViolet,
-    onPrimary = Color.White,
+    onPrimary = DarkOnBackground,
     primaryContainer = Color(0xFF282159),
-    onPrimaryContainer = Color(0xFFE6DEFF),
+    onPrimaryContainer = DarkOnBackground,
     secondary = BrightCyan,
     onSecondary = Color(0xFF042630),
     secondaryContainer = Color(0xFF0D3847),
-    onSecondaryContainer = Color(0xFFBDF4FF),
+    onSecondaryContainer = DarkOnBackground,
     tertiary = ConnectedGreen,
     onTertiary = Color(0xFF052E16),
     background = DeepNavyBackground,
@@ -61,31 +62,39 @@ private val SafeNetDarkColorScheme = darkColorScheme(
     onSurface = DarkOnBackground,
     surfaceVariant = DeepNavySurfaceVariant,
     onSurfaceVariant = DarkOnSurfaceVariant,
+    surfaceContainer = DeepNavySurface,
+    surfaceContainerHigh = DeepNavySurfaceVariant,
+    surfaceContainerLow = DeepNavyBackground,
     outline = DarkGlassBorder,
+    outlineVariant = DarkGlassBorder,
     error = SoftErrorRed,
-    onError = Color(0xFF450A0A)
+    onError = DarkOnBackground
 )
 
 private val SafeNetLightColorScheme = lightColorScheme(
     primary = LightElectricViolet,
-    onPrimary = Color.White,
+    onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFEBE6FF),
-    onPrimaryContainer = Color(0xFF1F0E66),
+    onPrimaryContainer = LightOnBackground,
     secondary = LightCyan,
-    onSecondary = Color.White,
+    onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFD6F5FB),
-    onSecondaryContainer = Color(0xFF063642),
+    onSecondaryContainer = LightOnBackground,
     tertiary = LightConnectedGreen,
-    onTertiary = Color.White,
+    onTertiary = Color(0xFFFFFFFF),
     background = LightIceBackground,
     onBackground = LightOnBackground,
     surface = LightSurface,
     onSurface = LightOnBackground,
     surfaceVariant = LightSurfaceVariant,
     onSurfaceVariant = LightOnSurfaceVariant,
+    surfaceContainer = LightSurface,
+    surfaceContainerHigh = LightSurfaceVariant,
+    surfaceContainerLow = LightIceBackground,
     outline = LightGlassBorder,
+    outlineVariant = LightGlassBorder,
     error = LightErrorRed,
-    onError = Color.White
+    onError = Color(0xFFFFFFFF)
 )
 
 @Composable
@@ -141,7 +150,10 @@ fun SafeNetVpnTheme(
         }
     }
 
-    CompositionLocalProvider(LocalSafeNetColors provides extendedColors) {
+    CompositionLocalProvider(
+        LocalSafeNetColors provides extendedColors,
+        LocalContentColor provides colorScheme.onBackground
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = SafeNetTypography,

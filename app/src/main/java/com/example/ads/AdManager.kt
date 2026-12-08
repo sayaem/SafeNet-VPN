@@ -3,12 +3,16 @@ package com.example.ads
 import android.app.Activity
 import android.content.Context
 import android.view.ViewGroup
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -235,10 +239,17 @@ fun AdaptiveBannerAd(
         onDispose { adView.destroy() }
     }
 
-    AndroidView(
-        factory = { adView },
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
-    )
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(16.dp))
+    ) {
+        AndroidView(
+            factory = { adView },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 50.dp)
+        )
+    }
 }
