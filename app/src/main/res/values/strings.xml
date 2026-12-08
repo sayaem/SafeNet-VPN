@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">SafeNet VPN</string>
+    <string name="vpn_notification_channel_name">VPN Connection Status</string>
+    <string name="vpn_notification_channel_desc">Displays active VPN tunnel status, duration, and quick disconnect action.</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="action_connect">Connect</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_servers">Servers</string>
+    <string name="nav_tools">Tools</string>
+    <string name="nav_settings">Settings</string>
+    <string name="privacy_notice_title">Public Volunteer Server Notice</string>
+    <string name="privacy_notice_body">SafeNet VPN connects via public, volunteer-operated VPN Gate relay servers. While your traffic is encrypted between your device and the relay node, volunteer operators may log connection metadata or traffic. Avoid banking or sensitive account logins on public relays.</string>
+    <string name="support_email">support@safenetvpn.example.com</string>
+</resources>

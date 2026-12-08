@@ -1,0 +1,6 @@
+{
+  "name": "SafeNet VPN",
+  "description": "One-tap secure Android VPN with ad blocker, split tunneling, kill switch, and speed test.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
